@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Purple Dash — Geometry Dash Style</title>
+  <style>
+    :root{--bg1:#080015;--bg2:#280045;--accent:#b04dff;--neon:#d27fff;--ground-h:60px}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial}
+    body{background:linear-gradient(180deg,var(--bg1),var(--bg2));display:flex;align-items:center;justify-content:center;color:white;overflow:hidden;transition:background-color 0.1s linear;}
+    .wrap{max-width:1100px;width:100%;padding:16px;box-sizing:border-box}
+    #logo{font-size:48px;font-weight:bold;text-align:center;color:var(--neon);text-shadow:0 0 15px rgba(210,127,255,0.8);margin-bottom:12px;}
+    #logo span{color:var(--accent);}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+    #ui{display:flex;gap:8px;align-items:center}
+    button{background:transparent;border:2px solid rgba(255,255,255,0.08);padding:8px 12px;border-radius:10px;color:white;cursor:pointer;transition:0.2s}
+    button:hover{border-color:var(--neon);}
+    button.primary{background:linear-gradient(90deg,var(--accent),var(--neon));color:#12002b;border:none}
+    #canvasWrap{position:relative;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,0.6);width:100%;height:60vh}
+    canvas{display:block;width:100%;height:100%}
+    .levelBtn{padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.08));cursor:pointer}
+    .screen{display:none;position:relative}
+    .screen.active{display:block}
+    .footer{margin-top:10px;font-size:13px;color:rgba(255,255,255,0.7)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="logo">PURPLE <span>DASH</span></div>
+    <header>
+      <div id="ui">
+        <div id="levelName">Menu</div>
+        <div>Score: <span id="score">0</span> | Best: <span id="bestScore">0</span></div>
+        <button class="primary" id="homeBtn">Home</button>
+        <button id="levelsBtn">Levels</button>
+        <button id="muteBtn">Mute</button>
+      </div>
+    </header>
+
+    <div id="screens">
+      <div id="menu" class="screen active">
+        <button class="primary" id="startBtn">Start</button>
+      </div>
+      <div id="levelSelect" class="screen"></div>
+      <div id="gameScreen" class="screen">
+        <div id="canvasWrap"><canvas id="game"></canvas></div>
+      </div>
+    </div>
+
+    <div class="footer">Purple-themed endless runner with spikes, solid collision, instant death on touch, beat-synced background.</div>
+  </div>
+
+  <audio id="audio" src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" loop></audio>
+
+<script>
+const canvas=document.getElementById('game');
+const ctx=canvas.getContext('2d');
+let W,H;
+
+const PLAYER_JUMP_VY=-860;
+const gravity=2000;
+
+let player={x:100,y:0,w:50,h:50,vy:0,color:'#ff77ff',onGround:true,img:new Image()};
+player.img.src='https://upload.wikimedia.org/wikipedia/commons/6/6b/Purple_square.svg'; // valid image
+
+function resize(){
+    canvas.width=Math.min(window.innerWidth,1100);
+    canvas.height=window.innerHeight*0.6;
+    W=canvas.width; H=canvas.height;
+    if(player) player.y = H - 60 - player.h;
+} 
+window.addEventListener('resize',resize);
+resize();
+
+let obstacles=[],tick=0,play=false,score=0,bestScore=0,speed=300;
+const audio=document.getElementById('audio');
+let isMuted=false;
+
+document.getElementById('muteBtn').onclick=()=>{
+    isMuted=!isMuted;
+    audio.muted=isMuted;
+    document.getElementById('muteBtn').textContent=isMuted?'Unmute':'Mute';
+}
+
+const LEVELS=[
+  {name:'Level 1', speed:300},
+  {name:'Level 2', speed:500},
+  {name:'Level 3', speed:700, flying:true}
+];
+const levelSelectDiv=document.getElementById('levelSelect');
+LEVELS.forEach((lvl,i)=>{
+  const b=document.createElement('button');
+  b.textContent=`${i+1}. ${lvl.name}`;
+  b.className='levelBtn';
+  b.onclick=()=>{loadLevel(i); showScreen('gameScreen');};
+  levelSelectDiv.appendChild(b);
+});
+
+function showScreen(s){
+  document.querySelectorAll('.screen').forEach(el=>el.classList.remove('active'));
+  document.getElementById(s).classList.add('active');
+  if(s==='menu' || s==='levelSelect') audio.pause();
+  else audio.play().catch(()=>{});
+}
+
+function loadLevel(levelIndex){
+    const lvl = LEVELS[levelIndex];
+    speed = lvl.speed;
+    play=true;
+    score=0;
+    player.x=100; player.y=H-60-player.h; player.vy=0; player.onGround=true;
+    obstacles=[];
+    let posX=W;
+    for(let i=0;i<20;i++){
+        addObstacle(posX, lvl.flying && i>15);
+        posX += 600 + Math.random()*300;
+    }
+}
+
+function addObstacle(startX, flying=false){
+    const w=50;
+    const h=flying?40:Math.random()*40+40;
+    const y=flying?(H/2 - h/2):(H-60-h);
+    obstacles.push({x:startX||W+Math.random()*200,w:w,h:h,y:y,spike:true});
+}
+
+function updateObstacles(dt){
+    for(let o of obstacles) o.x-=speed*dt;
+    obstacles=obstacles.filter(o=>o.x+o.w>0);
+    while(obstacles.length<20) addObstacle(obstacles[obstacles.length-1].x + 500 + Math.random()*200);
+}
+
+function jump(){
+    if(player.onGround){
+        player.vy=PLAYER_JUMP_VY;
+        player.onGround=false;
+    }
+}
+canvas.addEventListener('mousedown', jump);
+canvas.addEventListener('touchstart', e=>{e.preventDefault(); jump();},{passive:false});
+window.addEventListener('keydown', e=>{if(e.code==='Space') jump();});
+
+function rectIntersect(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;}
+
+function respawn(){
+    play=false;
+    if(score>bestScore) bestScore=score;
+    document.getElementById('bestScore').textContent=bestScore;
+    player.y=H-60-player.h; player.vy=0; player.onGround=true;
+    generateInitialObstacles();
+    score=0;
+    play=true;
+}
+
+function generateInitialObstacles(){
+    obstacles=[];
+    let posX=W;
+    for(let i=0;i<20;i++){
+        addObstacle(posX);
+        posX += 600 + Math.random()*300;
+    }
+}
+
+function loop(){
+  const dt=0.016;
+  if(!play) return requestAnimationFrame(loop);
+
+  if(!audio.paused){const beatFlash=Math.sin(audio.currentTime*8)*0.05;
+      document.body.style.background=`linear-gradient(180deg, rgba(8,0,21,${0.95+beatFlash}), rgba(40,0,69,${0.95+beatFlash}))`;
+  } else { document.body.style.background=`linear-gradient(180deg,var(--bg1),var(--bg2))`;}
+
+  updateObstacles(dt);
+
+  score+=Math.floor(speed*dt/2);document.getElementById('score').textContent=score;
+
+  player.vy+=gravity*dt;
+  player.y+=player.vy*dt;
+  if(player.y+player.h>H-60){player.y=H-60-player.h;player.vy=0;player.onGround=true;}
+
+  for(let o of obstacles){if(rectIntersect(player,o)){respawn();break;}}
+
+  render();requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+function render(){
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#080015';ctx.fillRect(0,0,W,H);
+  obstacles.forEach(o=>{ctx.fillStyle=o.spike?'#ff0000':'#a24dff';ctx.fillRect(o.x,o.y,o.w,o.h);});
+  if(player.img.complete && player.img.naturalWidth>0){ctx.drawImage(player.img, player.x, player.y, player.w, player.h);} else {ctx.fillStyle=player.color;ctx.fillRect(player.x,player.y,player.w,player.h);}
+}
+
+document.getElementById('startBtn').onclick=()=>{showScreen('levelSelect');};
+document.getElementById('homeBtn').onclick=()=>{play=false;audio.pause();showScreen('menu');};
+document.getElementById('levelsBtn').onclick=()=>{play=false;audio.pause();showScreen('levelSelect');};
+</script>
+</body>
+</html>
